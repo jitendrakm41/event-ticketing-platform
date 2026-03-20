@@ -1,0 +1,17 @@
+package com.ticketing.hub.booking.event;
+
+import lombok.AllArgsConstructor;
+import lombok.Data;
+
+import java.math.BigDecimal;
+import java.util.List;
+
+@Data
+@AllArgsConstructor
+public class BookingConfirmedEvent {
+    private Long bookingId;
+    private List<Long> seatIds;
+    private String userEmail;
+    private String eventName;
+    private BigDecimal totalAmount;
+}
