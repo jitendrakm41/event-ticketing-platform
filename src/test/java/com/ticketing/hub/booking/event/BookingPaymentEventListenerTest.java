@@ -1,25 +1,26 @@
 package com.ticketing.hub.booking.event;
 
-import com.ticketing.hub.booking.service.BookingService;
+import com.ticketing.hub.booking.service.impl.BookingServiceImpl;
 import com.ticketing.hub.common.event.PaymentCompletedEvent;
 import com.ticketing.hub.common.event.PaymentFailedEvent;
-import com.ticketing.hub.notification.service.NotificationService;
+import com.ticketing.hub.notification.service.impl.NotificationServiceImpl;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 
+import static org.junit.Assert.assertThrows;
 import static org.mockito.Mockito.*;
 
 @ExtendWith(MockitoExtension.class)
 class BookingPaymentEventListenerTest {
 
     @Mock
-    private BookingService bookingService;
+    private BookingServiceImpl bookingService;
 
     @Mock
-    private NotificationService notificationService;
+    private NotificationServiceImpl notificationService;
 
     @InjectMocks
     private BookingPaymentEventListener listener;
@@ -32,7 +33,6 @@ class BookingPaymentEventListenerTest {
         listener.handlePaymentCompleted(event);
 
         verify(bookingService).confirmBooking(1L);
-        verify(notificationService).sendPaymentReceipt(1L, "TXN-ABC");
     }
 
     @Test
@@ -46,14 +46,14 @@ class BookingPaymentEventListenerTest {
     }
 
     @Test
-    void handlePaymentCompleted_shouldNotThrowOnError() {
+    void handlePaymentCompleted_shouldThrowOnError() {
         doThrow(new RuntimeException("DB error")).when(bookingService).confirmBooking(1L);
 
         PaymentCompletedEvent event = PaymentCompletedEvent.builder()
                 .bookingId(1L).paymentId(10L).transactionId("TXN-ERR").build();
 
-        // Should not propagate exception
-        listener.handlePaymentCompleted(event);
+        assertThrows(RuntimeException.class,
+                () -> listener.handlePaymentCompleted(event));
 
         verify(bookingService).confirmBooking(1L);
     }

@@ -5,7 +5,7 @@ import com.ticketing.hub.payment.controller.PaymentController;
 import com.ticketing.hub.payment.dto.PaymentRequest;
 import com.ticketing.hub.payment.dto.PaymentResponse;
 import com.ticketing.hub.payment.entity.PaymentStatus;
-import com.ticketing.hub.payment.service.PaymentService;
+import com.ticketing.hub.payment.service.impl.PaymentServiceImpl;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -29,7 +29,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 class PaymentControllerTest {
 
     private MockMvc mockMvc;
-    @Mock private PaymentService paymentService;
+    @Mock private PaymentServiceImpl paymentService;
     @InjectMocks private PaymentController paymentController;
     private final ObjectMapper objectMapper = new ObjectMapper();
 

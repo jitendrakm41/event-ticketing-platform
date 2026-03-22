@@ -8,27 +8,29 @@ import com.ticketing.hub.booking.entity.BookingStatus;
 import com.ticketing.hub.booking.event.BookingCancelledEvent;
 import com.ticketing.hub.booking.event.BookingConfirmedEvent;
 import com.ticketing.hub.booking.event.BookingFailedEvent;
+import com.ticketing.hub.booking.kafka.BookingEventProducer;
 import com.ticketing.hub.booking.repository.BookingRepository;
+import com.ticketing.hub.booking.service.impl.BookingServiceImpl;
 import com.ticketing.hub.common.exception.BadRequestException;
 import com.ticketing.hub.common.exception.DuplicateBookingException;
 import com.ticketing.hub.common.exception.ResourceNotFoundException;
 import com.ticketing.hub.common.exception.SeatNotAvailableException;
 import com.ticketing.hub.event.entity.Event;
 import com.ticketing.hub.event.entity.EventStatus;
-import com.ticketing.hub.event.service.EventService;
+import com.ticketing.hub.event.service.impl.EventServiceImpl;
 import com.ticketing.hub.promotion.dto.OfferValidationResponse;
 import com.ticketing.hub.promotion.entity.DiscountType;
 import com.ticketing.hub.promotion.entity.Offer;
-import com.ticketing.hub.promotion.service.OfferService;
+import com.ticketing.hub.promotion.service.impl.OfferServiceImpl;
 import com.ticketing.hub.event.entity.PricingTier;
 import com.ticketing.hub.seat.entity.Seat;
 import com.ticketing.hub.seat.entity.SeatStatus;
 import com.ticketing.hub.seat.entity.SeatType;
 import com.ticketing.hub.seat.service.SeatHoldService;
-import com.ticketing.hub.seat.service.SeatService;
+import com.ticketing.hub.seat.service.impl.SeatServiceImpl;
 import com.ticketing.hub.user.entity.User;
 import com.ticketing.hub.user.entity.UserRole;
-import com.ticketing.hub.user.service.UserService;
+import com.ticketing.hub.user.service.impl.UserServiceImpl;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -36,7 +38,6 @@ import org.mockito.ArgumentCaptor;
 import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
-import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.data.redis.core.RedisTemplate;
 import org.springframework.data.redis.core.ValueOperations;
 
@@ -55,18 +56,17 @@ import static org.mockito.Mockito.*;
 class BookingServiceTest {
 
     @Mock private BookingRepository bookingRepository;
-    @Mock private UserService userService;
-    @Mock private EventService eventService;
-    @Mock private SeatService seatService;
+    @Mock private UserServiceImpl userService;
+    @Mock private EventServiceImpl eventService;
+    @Mock private SeatServiceImpl seatService;
     @Mock private SeatHoldService seatHoldService;
-    @Mock private OfferService offerService;
+    @Mock private OfferServiceImpl offerService;
     @Mock private RedisTemplate<String, String> redisTemplate;
     @Mock private ValueOperations<String, String> valueOperations;
-    @Mock
-    private ApplicationEventPublisher eventPublisher;
+    @Mock BookingEventProducer bookingEventProducer;
 
     @InjectMocks
-    private BookingService bookingService;
+    private BookingServiceImpl bookingService;
 
     private User user;
     private Event event;
@@ -232,7 +232,6 @@ class BookingServiceTest {
 
     @Test
     void cancelBooking_shouldCancelPendingBooking() {
-
         when(bookingRepository.findById(1L)).thenReturn(Optional.of(booking));
         when(bookingRepository.save(any(Booking.class))).thenReturn(booking);
 
@@ -240,12 +239,9 @@ class BookingServiceTest {
 
         assertThat(booking.getStatus()).isEqualTo(BookingStatus.CANCELLED);
 
-        ArgumentCaptor<Object> captor = ArgumentCaptor.forClass(Object.class);
-
-        verify(eventPublisher).publishEvent(captor.capture());
-
+        ArgumentCaptor<BookingCancelledEvent> captor = ArgumentCaptor.forClass(BookingCancelledEvent.class);
+        verify(bookingEventProducer).sendBookingCancelled(captor.capture());
         BookingCancelledEvent event = (BookingCancelledEvent) captor.getValue();
-
         assertThat(event.getBookingId()).isEqualTo(1L);
     }
 
@@ -261,18 +257,15 @@ class BookingServiceTest {
 
     @Test
     void confirmBooking_shouldPublishCorrectEvent() {
-
         when(bookingRepository.findById(1L)).thenReturn(Optional.of(booking));
         when(bookingRepository.save(any(Booking.class))).thenReturn(booking);
 
         bookingService.confirmBooking(1L);
 
-        ArgumentCaptor<Object> captor = ArgumentCaptor.forClass(Object.class);
-
-        verify(eventPublisher).publishEvent(captor.capture());
+        ArgumentCaptor<BookingConfirmedEvent> captor = ArgumentCaptor.forClass(BookingConfirmedEvent.class);
+        verify(bookingEventProducer).sendBookingConfirmed(captor.capture());
 
         BookingConfirmedEvent event = (BookingConfirmedEvent) captor.getValue();
-
         assertThat(event.getBookingId()).isEqualTo(1L);
         assertThat(event.getSeatIds()).hasSize(booking.getItems().size());
         assertThat(event.getUserEmail()).isEqualTo(booking.getUser().getEmail());
@@ -289,7 +282,6 @@ class BookingServiceTest {
 
     @Test
     void failBooking_shouldPublishEvent() {
-
         when(bookingRepository.findById(1L)).thenReturn(Optional.of(booking));
         when(bookingRepository.save(any(Booking.class))).thenReturn(booking);
 
@@ -297,12 +289,9 @@ class BookingServiceTest {
 
         assertThat(booking.getStatus()).isEqualTo(BookingStatus.FAILED);
 
-        ArgumentCaptor<Object> captor = ArgumentCaptor.forClass(Object.class);
-
-        verify(eventPublisher).publishEvent(captor.capture());
-
-        BookingFailedEvent event = (BookingFailedEvent) captor.getValue();
-
+        ArgumentCaptor<BookingFailedEvent> captor = ArgumentCaptor.forClass(BookingFailedEvent.class);
+        verify(bookingEventProducer).sendBookingFailed(captor.capture());
+        BookingFailedEvent event =  captor.getValue();
         assertThat(event.getBookingId()).isEqualTo(1L);
         assertThat(event.getUserEmail()).isEqualTo(booking.getUser().getEmail());
     }
@@ -310,9 +299,7 @@ class BookingServiceTest {
     @Test
     void getUserBookings_shouldReturnBookings() {
         when(bookingRepository.findByUserId(1L)).thenReturn(List.of(booking));
-
         List<BookingResponse> responses = bookingService.getUserBookings(1L);
-
         assertThat(responses).hasSize(1);
     }
 

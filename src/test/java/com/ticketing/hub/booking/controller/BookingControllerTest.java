@@ -5,7 +5,7 @@ import com.fasterxml.jackson.datatype.jsr310.JavaTimeModule;
 import com.ticketing.hub.booking.dto.BookingRequest;
 import com.ticketing.hub.booking.dto.BookingResponse;
 import com.ticketing.hub.booking.entity.BookingStatus;
-import com.ticketing.hub.booking.service.BookingService;
+import com.ticketing.hub.booking.service.impl.BookingServiceImpl;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -29,7 +29,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 class BookingControllerTest {
 
     private MockMvc mockMvc;
-    @Mock private BookingService bookingService;
+    @Mock private BookingServiceImpl bookingService;
     @InjectMocks private BookingController bookingController;
     private final ObjectMapper objectMapper = new ObjectMapper().registerModule(new JavaTimeModule());
 

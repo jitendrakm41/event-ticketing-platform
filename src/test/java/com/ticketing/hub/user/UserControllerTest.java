@@ -5,7 +5,7 @@ import com.ticketing.hub.user.controller.UserController;
 import com.ticketing.hub.user.dto.UserRequest;
 import com.ticketing.hub.user.dto.UserResponse;
 import com.ticketing.hub.user.entity.UserRole;
-import com.ticketing.hub.user.service.UserService;
+import com.ticketing.hub.user.service.impl.UserServiceImpl;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -28,7 +28,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 class UserControllerTest {
 
     private MockMvc mockMvc;
-    @Mock private UserService userService;
+    @Mock private UserServiceImpl userService;
     @InjectMocks private UserController userController;
     private final ObjectMapper objectMapper = new ObjectMapper();
 

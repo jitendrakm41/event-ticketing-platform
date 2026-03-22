@@ -4,19 +4,19 @@ import com.ticketing.hub.common.exception.ResourceNotFoundException;
 import com.ticketing.hub.common.exception.SeatNotAvailableException;
 import com.ticketing.hub.event.entity.Event;
 import com.ticketing.hub.event.entity.EventStatus;
-import com.ticketing.hub.event.service.EventService;
+import com.ticketing.hub.event.service.impl.EventServiceImpl;
 import com.ticketing.hub.seat.dto.SeatCreateRequest;
 import com.ticketing.hub.seat.dto.SeatHoldRequest;
 import com.ticketing.hub.seat.dto.SeatHoldResponse;
 import com.ticketing.hub.seat.dto.SeatResponse;
 import com.ticketing.hub.event.entity.PricingTier;
-import com.ticketing.hub.event.service.PricingTierService;
+import com.ticketing.hub.event.service.impl.PricingTierServiceImpl;
 import com.ticketing.hub.seat.entity.Seat;
 import com.ticketing.hub.seat.entity.SeatStatus;
 import com.ticketing.hub.seat.entity.SeatType;
 import com.ticketing.hub.seat.repository.SeatRepository;
 import com.ticketing.hub.seat.service.SeatHoldService;
-import com.ticketing.hub.seat.service.SeatService;
+import com.ticketing.hub.seat.service.impl.SeatServiceImpl;
 import com.ticketing.hub.user.entity.User;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -44,13 +44,13 @@ class SeatServiceTest {
     private SeatRepository seatRepository;
 
     @Mock
-    private EventService eventService;
+    private EventServiceImpl eventService;
 
     @Mock
     private SeatHoldService seatHoldService;
 
     @Mock
-    private PricingTierService pricingTierService;
+    private PricingTierServiceImpl pricingTierService;
 
     @Mock
     private RedisTemplate<String, String> redisTemplate;
@@ -59,7 +59,7 @@ class SeatServiceTest {
     private ValueOperations<String, String> valueOperations;
 
     @InjectMocks
-    private SeatService seatService;
+    private SeatServiceImpl seatService;
 
     private Event event;
     private PricingTier vipTier;

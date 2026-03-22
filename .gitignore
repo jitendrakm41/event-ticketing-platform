@@ -1,0 +1,27 @@
+*.idea
+*.iml
+*.project
+*.classpath
+*.factorypath
+*.settings
+target
+tools
+containerkiller.ps1
+build.ps1
+src/app/augmented-pom.xml
+BuildArtifacts*/
+/src/app/augmented-pom.xml.versionsBackup
+AutomationDir
+
+# apphosting deploy scripts
+deploy/**/apphosting.ps1
+deploy/**/ce.devops.apphosting.scripts
+
+# feature toggle scripts
+deploy/featureToggle/packages.config
+deploy/featureToggle/content/featureToggleSync.ps1
+deploy/featureToggle/content/HON.Sentience.FeatureToggleRestClient
+
+# performance test scripts
+deploy/performance/content/run_performance_tests.ps1
+deploy/performance/content/scripts.deploy.performance

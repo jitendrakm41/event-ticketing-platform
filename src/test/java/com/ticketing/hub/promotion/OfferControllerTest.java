@@ -3,7 +3,7 @@ package com.ticketing.hub.promotion;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.datatype.jsr310.JavaTimeModule;
 import com.ticketing.hub.promotion.controller.OfferController;
-import com.ticketing.hub.promotion.service.OfferService;
+import com.ticketing.hub.promotion.service.impl.OfferServiceImpl;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -26,7 +26,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 class OfferControllerTest {
 
     private MockMvc mockMvc;
-    @Mock private OfferService offerService;
+    @Mock private OfferServiceImpl offerService;
     @InjectMocks private OfferController offerController;
     private final ObjectMapper objectMapper = new ObjectMapper().registerModule(new JavaTimeModule());
 

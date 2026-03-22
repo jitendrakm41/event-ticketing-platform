@@ -4,7 +4,7 @@ import com.ticketing.hub.common.exception.BadRequestException;
 import com.ticketing.hub.common.exception.ResourceNotFoundException;
 import com.ticketing.hub.event.entity.Event;
 import com.ticketing.hub.event.entity.EventStatus;
-import com.ticketing.hub.event.service.EventService;
+import com.ticketing.hub.event.service.impl.EventServiceImpl;
 import com.ticketing.hub.promotion.dto.OfferRequest;
 import com.ticketing.hub.promotion.dto.OfferResponse;
 import com.ticketing.hub.promotion.dto.OfferValidationRequest;
@@ -12,7 +12,7 @@ import com.ticketing.hub.promotion.dto.OfferValidationResponse;
 import com.ticketing.hub.promotion.entity.DiscountType;
 import com.ticketing.hub.promotion.entity.Offer;
 import com.ticketing.hub.promotion.repository.OfferRepository;
-import com.ticketing.hub.promotion.service.OfferService;
+import com.ticketing.hub.promotion.service.impl.OfferServiceImpl;
 import com.ticketing.hub.user.entity.User;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -37,10 +37,10 @@ class OfferServiceTest {
     private OfferRepository offerRepository;
 
     @Mock
-    private EventService eventService;
+    private EventServiceImpl eventService;
 
     @InjectMocks
-    private OfferService offerService;
+    private OfferServiceImpl offerService;
 
     private Event event;
     private Offer percentageOffer;

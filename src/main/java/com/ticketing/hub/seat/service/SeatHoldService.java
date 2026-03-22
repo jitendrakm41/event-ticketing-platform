@@ -28,7 +28,7 @@ import java.util.UUID;
 @RequiredArgsConstructor
 @Slf4j
 public class SeatHoldService {
-
+    private static final String TAG = "[SEAT-HOLD][SERVICE]";
     private static final String SEAT_HOLD_PREFIX = "seat-hold:";
 
     private final RedisTemplate<String, String> redisTemplate;
@@ -52,10 +52,10 @@ public class SeatHoldService {
 
             if (Boolean.TRUE.equals(acquired)) {
                 acquiredKeys.add(key);
-                log.debug("Hold acquired: key={}, userId={}, token={}, ttl={}m", key, userId, holdToken, ttlMinutes);
+                log.debug("{} Hold acquired: key={}, userId={}, token={}, ttl={}m", TAG, key, userId, holdToken, ttlMinutes);
             } else {
                 // Another user holds this seat — rollback all acquired holds
-                log.warn("Hold failed: key={} already held. Rolling back {} holds.", key, acquiredKeys.size());
+                log.warn("{} Hold failed: key={} already held. Rolling back {} holds.", TAG, key, acquiredKeys.size());
                 for (String acquired_key : acquiredKeys) {
                     redisTemplate.delete(acquired_key);
                 }
@@ -63,8 +63,8 @@ public class SeatHoldService {
             }
         }
 
-        log.info("Hold created: eventId={}, seats={}, userId={}, holdToken={}, ttl={}m",
-                eventId, seatIds, userId, holdToken, ttlMinutes);
+        log.info("{} Hold created: eventId={}, seats={}, userId={}, holdToken={}, ttl={}m",
+                TAG, eventId, seatIds, userId, holdToken, ttlMinutes);
         return holdToken;
     }
 
@@ -77,24 +77,24 @@ public class SeatHoldService {
             String key = buildKey(eventId, seatId);
             String value = redisTemplate.opsForValue().get(key);
             if (value == null) {
-                log.warn("Hold verification failed: key={} expired or not found", key);
+                log.warn("{} Hold verification failed: key={} expired or not found", TAG, key);
                 return false;
             }
             Long storedUserId = extractUserId(value);
             String storedToken = extractToken(value);
             if (!holdToken.equals(storedToken)) {
-                log.warn("Hold verification failed: key={} token mismatch (expected={}, found={})",
-                        key, holdToken, storedToken);
+                log.warn("{} Hold verification failed: key={} token mismatch (expected={}, found={})",
+                        TAG, key, holdToken, storedToken);
                 return false;
             }
 
             if (!userId.equals(storedUserId)) {
-                log.warn("User mismatch: key={}, expectedUser={}, actualUser={}",
-                        key, userId, storedUserId);
+                log.warn("{} User mismatch: key={}, expectedUser={}, actualUser={}",
+                        TAG, key, userId, storedUserId);
                 return false;
             }
         }
-        log.info("Hold verified: holdToken={}, eventId={}, seats={}", holdToken, eventId, seatIds);
+        log.info("{} Hold verified: holdToken={}, eventId={}, seats={}", TAG, holdToken, eventId, seatIds);
         return true;
     }
 
@@ -106,10 +106,10 @@ public class SeatHoldService {
             String key = buildKey(eventId, seatId);
             Boolean deleted = redisTemplate.delete(key);
             if (Boolean.TRUE.equals(deleted)) {
-                log.debug("Released hold: key={}", key);
+                log.debug("{} Released hold: key={}", TAG, key);
             }
         }
-        log.info("Released {} seat holds for eventId={}", seatIds.size(), eventId);
+        log.info("{} Released {} seat holds for eventId={}", TAG, seatIds.size(), eventId);
     }
 
     /**

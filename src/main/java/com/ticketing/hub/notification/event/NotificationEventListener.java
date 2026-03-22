@@ -7,10 +7,10 @@ import com.ticketing.hub.common.event.PaymentCompletedEvent;
 import com.ticketing.hub.notification.service.NotificationService;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
-import org.springframework.scheduling.annotation.Async;
+import org.springframework.kafka.annotation.KafkaListener;
+import org.springframework.kafka.annotation.RetryableTopic;
+import org.springframework.retry.annotation.Backoff;
 import org.springframework.stereotype.Component;
-import org.springframework.transaction.event.TransactionalEventListener;
-import org.springframework.transaction.event.TransactionPhase;
 
 @Component
 @RequiredArgsConstructor
@@ -18,11 +18,20 @@ import org.springframework.transaction.event.TransactionPhase;
 public class NotificationEventListener {
 
     private static final String TAG = "[NOTIFICATION][EVENT]";
+    private static final String NOTIFICATION_SERVICE_GROUP = "notification-service-group";
+    private static final String PAYMENT_COMPLETED_TOPIC = "payment-completed-topic";
+    private static final String BOOKING_CONFIRM_TOPIC = "booking-confirmed-topic";
+    private static final String BOOKING_CANCEL_TOPIC = "booking-cancelled-event";
+    private static final String BOOKING_FAILED_TOPIC = "booking-failed-event";
 
     private final NotificationService notificationService;
 
-    @Async
-    @TransactionalEventListener(phase = TransactionPhase.AFTER_COMMIT)
+    @RetryableTopic(
+            attempts = "3",
+            backoff = @Backoff(delay = 2000),
+            dltTopicSuffix = "-dlt"
+    )
+    @KafkaListener(topics = BOOKING_CONFIRM_TOPIC, groupId = NOTIFICATION_SERVICE_GROUP)
     public void handleBookingConfirmed(BookingConfirmedEvent event) {
 
         log.info("{}[BOOKING_CONFIRMED] Received event → bookingId={}, user={}, event={}",
@@ -45,8 +54,12 @@ public class NotificationEventListener {
         );
     }
 
-    @Async
-    @TransactionalEventListener(phase = TransactionPhase.AFTER_COMMIT)
+    @RetryableTopic(
+            attempts = "3",
+            backoff = @Backoff(delay = 2000),
+            dltTopicSuffix = "-dlt"
+    )
+    @KafkaListener(topics = BOOKING_FAILED_TOPIC, groupId = NOTIFICATION_SERVICE_GROUP)
     public void handleBookingFailed(BookingFailedEvent event) {
 
         log.info("{}[BOOKING_FAILED] Received event → bookingId={}, user={}",
@@ -66,8 +79,12 @@ public class NotificationEventListener {
         );
     }
 
-    @Async
-    @TransactionalEventListener(phase = TransactionPhase.AFTER_COMMIT)
+    @RetryableTopic(
+            attempts = "3",
+            backoff = @Backoff(delay = 2000),
+            dltTopicSuffix = "-dlt"
+    )
+    @KafkaListener(topics = BOOKING_CANCEL_TOPIC, groupId = NOTIFICATION_SERVICE_GROUP)
     public void handleBookingCancelled(BookingCancelledEvent event) {
 
         log.info("{}[BOOKING_CANCELLED] Received event → bookingId={}, user={}, event={}",
@@ -89,8 +106,12 @@ public class NotificationEventListener {
         );
     }
 
-    @Async
-    @TransactionalEventListener(phase = TransactionPhase.AFTER_COMMIT)
+    @RetryableTopic(
+            attempts = "3",
+            backoff = @Backoff(delay = 2000),
+            dltTopicSuffix = "-dlt"
+    )
+    @KafkaListener(topics = PAYMENT_COMPLETED_TOPIC, groupId = NOTIFICATION_SERVICE_GROUP)
     public void handlePaymentCompleted(PaymentCompletedEvent event) {
 
         log.info("{}[PAYMENT_COMPLETED] Received event → bookingId={}, txnId={}",
@@ -106,7 +127,6 @@ public class NotificationEventListener {
             );
 
         } catch (Exception e) {
-
             log.error("{}[PAYMENT_COMPLETED][ERROR] Failed → bookingId={}, error={}",
                     TAG,
                     event.getBookingId(),

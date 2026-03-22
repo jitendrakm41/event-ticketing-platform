@@ -7,7 +7,7 @@ import com.ticketing.hub.user.dto.UserResponse;
 import com.ticketing.hub.user.entity.User;
 import com.ticketing.hub.user.entity.UserRole;
 import com.ticketing.hub.user.repository.UserRepository;
-import com.ticketing.hub.user.service.UserService;
+import com.ticketing.hub.user.service.impl.UserServiceImpl;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -30,7 +30,7 @@ class UserServiceTest {
     private UserRepository userRepository;
 
     @InjectMocks
-    private UserService userService;
+    private UserServiceImpl userService;
 
     private User user;
     private UserRequest userRequest;

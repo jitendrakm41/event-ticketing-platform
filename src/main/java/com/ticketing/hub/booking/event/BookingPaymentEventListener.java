@@ -5,10 +5,10 @@ import com.ticketing.hub.common.event.PaymentCompletedEvent;
 import com.ticketing.hub.common.event.PaymentFailedEvent;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
-import org.springframework.scheduling.annotation.Async;
+import org.springframework.kafka.annotation.KafkaListener;
+import org.springframework.kafka.annotation.RetryableTopic;
+import org.springframework.retry.annotation.Backoff;
 import org.springframework.stereotype.Component;
-import org.springframework.transaction.event.TransactionPhase;
-import org.springframework.transaction.event.TransactionalEventListener;
 
 /**
  * Listens for payment domain events and handles downstream actions
@@ -24,8 +24,12 @@ public class BookingPaymentEventListener {
 
     private final BookingService bookingService;
 
-    @Async
-    @TransactionalEventListener(phase = TransactionPhase.AFTER_COMMIT)
+    @RetryableTopic(
+            attempts = "3",
+            backoff = @Backoff(delay = 2000),
+            dltTopicSuffix = "-dlt"
+    )
+    @KafkaListener(topics = "payment-completed-topic", groupId = "booking-group")
     public void handlePaymentCompleted(PaymentCompletedEvent event) {
         log.info("{}[COMPLETED] Received → bookingId={}, txnId={}",
                 TAG,
@@ -43,12 +47,16 @@ public class BookingPaymentEventListener {
                     e
             );
 
-            // Future: publish to DLQ / retry mechanism
+            throw e;
         }
     }
 
-    @Async
-    @TransactionalEventListener(phase = TransactionPhase.AFTER_COMMIT)
+    @RetryableTopic(
+            attempts = "3",
+            backoff = @Backoff(delay = 2000),
+            dltTopicSuffix = "-dlt"
+    )
+    @KafkaListener(topics = "payment-failed-topic", groupId = "booking-group")
     public void handlePaymentFailed(PaymentFailedEvent event) {
         log.info("{}[FAILED] Received → bookingId={}, txnId={}",
                 TAG,
@@ -65,6 +73,8 @@ public class BookingPaymentEventListener {
                     e.getMessage(),
                     e
             );
+
+            throw e;
         }
     }
 }

@@ -5,7 +5,7 @@ import com.fasterxml.jackson.datatype.jsr310.JavaTimeModule;
 import com.ticketing.hub.event.controller.EventController;
 import com.ticketing.hub.event.dto.EventResponse;
 import com.ticketing.hub.event.entity.EventStatus;
-import com.ticketing.hub.event.service.EventService;
+import com.ticketing.hub.event.service.impl.EventServiceImpl;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -27,7 +27,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 class EventControllerTest {
 
     private MockMvc mockMvc;
-    @Mock private EventService eventService;
+    @Mock private EventServiceImpl eventService;
     @InjectMocks private EventController eventController;
     private final ObjectMapper objectMapper = new ObjectMapper().registerModule(new JavaTimeModule());
 

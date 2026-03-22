@@ -2,7 +2,6 @@ package com.ticketing.hub.promotion.controller;
 
 import com.ticketing.hub.common.dto.ApiResponse;
 import com.ticketing.hub.promotion.dto.OfferResponse;
-import com.ticketing.promotion.dto.*;
 import com.ticketing.hub.promotion.service.OfferService;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;

@@ -2,7 +2,7 @@ package com.ticketing.hub.payment;
 
 import com.ticketing.hub.booking.entity.Booking;
 import com.ticketing.hub.booking.entity.BookingStatus;
-import com.ticketing.hub.booking.service.BookingService;
+import com.ticketing.hub.booking.service.impl.BookingServiceImpl;
 import com.ticketing.hub.common.event.PaymentCompletedEvent;
 import com.ticketing.hub.common.exception.BadRequestException;
 import com.ticketing.hub.common.exception.ResourceNotFoundException;
@@ -11,8 +11,9 @@ import com.ticketing.hub.payment.dto.PaymentRequest;
 import com.ticketing.hub.payment.dto.PaymentResponse;
 import com.ticketing.hub.payment.entity.Payment;
 import com.ticketing.hub.payment.entity.PaymentStatus;
+import com.ticketing.hub.payment.kafka.PaymentEventProducer;
 import com.ticketing.hub.payment.repository.PaymentRepository;
-import com.ticketing.hub.payment.service.PaymentService;
+import com.ticketing.hub.payment.service.impl.PaymentServiceImpl;
 import com.ticketing.hub.user.entity.User;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -21,7 +22,6 @@ import org.mockito.ArgumentCaptor;
 import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
-import org.springframework.context.ApplicationEventPublisher;
 
 import java.math.BigDecimal;
 import java.time.LocalDateTime;
@@ -39,13 +39,13 @@ class PaymentServiceTest {
     private PaymentRepository paymentRepository;
 
     @Mock
-    private BookingService bookingService;
+    private BookingServiceImpl bookingService;
 
     @Mock
-    private ApplicationEventPublisher eventPublisher;
+    private PaymentEventProducer paymentEventProducer;
 
     @InjectMocks
-    private PaymentService paymentService;
+    private PaymentServiceImpl paymentService;
 
     private User user;
     private Booking booking;
@@ -83,7 +83,7 @@ class PaymentServiceTest {
 
         // Verify event published instead of direct call
         ArgumentCaptor<PaymentCompletedEvent> captor = ArgumentCaptor.forClass(PaymentCompletedEvent.class);
-        verify(eventPublisher).publishEvent(captor.capture());
+        verify(paymentEventProducer).sendPaymentCompleted(captor.capture());
         assertThat(captor.getValue().getBookingId()).isEqualTo(1L);
         verify(bookingService, never()).confirmBooking(anyLong());
     }

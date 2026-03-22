@@ -1,6 +1,6 @@
 package com.ticketing.hub.notification;
 
-import com.ticketing.hub.notification.service.NotificationService;
+import com.ticketing.hub.notification.service.impl.NotificationServiceImpl;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
@@ -10,11 +10,11 @@ import static org.assertj.core.api.Assertions.assertThatCode;
 
 class NotificationServiceTest {
 
-    private NotificationService notificationService;
+    private NotificationServiceImpl notificationService;
 
     @BeforeEach
     void setUp() {
-        notificationService = new NotificationService();
+        notificationService = new NotificationServiceImpl();
     }
 
     @Test

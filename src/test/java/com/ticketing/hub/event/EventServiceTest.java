@@ -9,10 +9,10 @@ import com.ticketing.hub.event.entity.EventStatus;
 import com.ticketing.hub.event.entity.Venue;
 import com.ticketing.hub.event.repository.EventRepository;
 import com.ticketing.hub.event.repository.VenueRepository;
-import com.ticketing.hub.event.service.EventService;
+import com.ticketing.hub.event.service.impl.EventServiceImpl;
 import com.ticketing.hub.user.entity.User;
 import com.ticketing.hub.user.entity.UserRole;
-import com.ticketing.hub.user.service.UserService;
+import com.ticketing.hub.user.service.impl.UserServiceImpl;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -38,10 +38,10 @@ class EventServiceTest {
     private VenueRepository venueRepository;
 
     @Mock
-    private UserService userService;
+    private UserServiceImpl userService;
 
     @InjectMocks
-    private EventService eventService;
+    private EventServiceImpl eventService;
 
     private User organizer;
     private Venue venue;

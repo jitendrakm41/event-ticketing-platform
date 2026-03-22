@@ -33,6 +33,35 @@ spring:
       port: 6379
       timeout: 60000
 
+  kafka:
+    bootstrap-servers: localhost:9092
+
+    producer:
+      key-serializer: org.apache.kafka.common.serialization.StringSerializer
+      value-serializer: org.springframework.kafka.support.serializer.JsonSerializer
+      properties:
+        spring.json.add.type.headers: true
+
+    consumer:
+      auto-offset-reset: earliest
+      enable-auto-commit: false
+      key-deserializer: org.apache.kafka.common.serialization.StringDeserializer
+      value-deserializer: org.springframework.kafka.support.serializer.JsonDeserializer
+      properties:
+        spring.json.use.type.headers: true
+        spring.json.trusted.packages: "com.ticketing.hub.*"
+        spring.json.type.mapping: >
+          PaymentCompletedEvent:com.ticketing.hub.common.event.PaymentCompletedEvent,
+          PaymentFailedEvent:com.ticketing.hub.common.event.PaymentFailedEvent,
+          BookingConfirmedEvent:com.ticketing.hub.booking.event.BookingConfirmedEvent,
+          BookingCancelledEvent:com.ticketing.hub.booking.event.BookingCancelledEvent,
+          BookingFailedEvent:com.ticketing.hub.booking.event.BookingFailedEvent
+
+    listener:
+      concurrency: 1
+      ack-mode: record
+      missing-topics-fatal: false
+
 server:
   port: 8080
 

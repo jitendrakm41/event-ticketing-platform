@@ -8,7 +8,7 @@ import com.ticketing.hub.seat.dto.SeatHoldResponse;
 import com.ticketing.hub.seat.dto.SeatResponse;
 import com.ticketing.hub.seat.entity.SeatStatus;
 import com.ticketing.hub.seat.entity.SeatType;
-import com.ticketing.hub.seat.service.SeatService;
+import com.ticketing.hub.seat.service.impl.SeatServiceImpl;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -33,7 +33,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 class SeatControllerTest {
 
     private MockMvc mockMvc;
-    @Mock private SeatService seatService;
+    @Mock private SeatServiceImpl seatService;
     @InjectMocks private SeatController seatController;
     private final ObjectMapper objectMapper = new ObjectMapper().registerModule(new JavaTimeModule());
 
