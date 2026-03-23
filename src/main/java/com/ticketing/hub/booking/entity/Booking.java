@@ -14,7 +14,7 @@ import java.util.List;
 @Entity
 @Table(name = "bookings")
 @Data
-@Builder
+@Builder(toBuilder = true)
 @NoArgsConstructor
 @AllArgsConstructor
 public class Booking {

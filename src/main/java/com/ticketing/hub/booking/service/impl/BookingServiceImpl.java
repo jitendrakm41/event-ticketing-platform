@@ -9,7 +9,6 @@ import com.ticketing.hub.booking.entity.BookingStatus;
 import com.ticketing.hub.booking.event.BookingCancelledEvent;
 import com.ticketing.hub.booking.event.BookingConfirmedEvent;
 import com.ticketing.hub.booking.event.BookingFailedEvent;
-import com.ticketing.hub.booking.kafka.BookingEventProducer;
 import com.ticketing.hub.booking.repository.BookingRepository;
 import com.ticketing.hub.booking.service.BookingService;
 import com.ticketing.hub.common.exception.BadRequestException;
@@ -17,19 +16,20 @@ import com.ticketing.hub.common.exception.DuplicateBookingException;
 import com.ticketing.hub.common.exception.ResourceNotFoundException;
 import com.ticketing.hub.common.exception.SeatNotAvailableException;
 import com.ticketing.hub.event.entity.Event;
-import com.ticketing.hub.event.service.EventService;
+import com.ticketing.hub.event.repository.EventRepository;
 import com.ticketing.hub.promotion.dto.OfferValidationRequest;
 import com.ticketing.hub.promotion.dto.OfferValidationResponse;
 import com.ticketing.hub.promotion.entity.Offer;
 import com.ticketing.hub.promotion.service.OfferService;
-import com.ticketing.hub.seat.entity.Seat;
+import com.ticketing.hub.seat.dto.SeatValidationProjection;
 import com.ticketing.hub.seat.entity.SeatStatus;
+import com.ticketing.hub.seat.repository.SeatRepository;
 import com.ticketing.hub.seat.service.SeatHoldService;
-import com.ticketing.hub.seat.service.SeatService;
 import com.ticketing.hub.user.entity.User;
-import com.ticketing.hub.user.service.UserService;
+import com.ticketing.hub.user.repository.UserRepository;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.data.redis.core.RedisTemplate;
 import org.springframework.stereotype.Service;
@@ -50,19 +50,19 @@ public class BookingServiceImpl implements BookingService {
     private static final int IDEMPOTENCY_TTL_MINUTES = 30;
 
     private final BookingRepository bookingRepository;
-    private final UserService userService;
-    private final EventService eventService;
-    private final SeatService seatService;
+    private final UserRepository userRepository;
+    private final EventRepository eventRepository;
+    private final SeatRepository seatRepository;
     private final SeatHoldService seatHoldService;
     private final OfferService offerService;
     private final RedisTemplate<String, String> redisTemplate;
-    private final BookingEventProducer bookingEventProducer;
+    private final ApplicationEventPublisher eventPublisher;
 
     @Override
     @Transactional
     public BookingResponse createBooking(BookingRequest request) {
-        User user = userService.getUserEntity(request.getUserId());
-        Event event = eventService.getEventEntity(request.getEventId());
+        User user = userRepository.getReferenceById(request.getUserId());
+        Event event = eventRepository.getReferenceById(request.getEventId());
 
         // Idempotency check — prevent duplicate booking submissions
         String idempotencyKey = IDEMPOTENCY_PREFIX + request.getHoldToken();
@@ -83,31 +83,28 @@ public class BookingServiceImpl implements BookingService {
     }
 
     private BookingResponse doCreateBooking(BookingRequest request, User user, Event event, String idempotencyKey) {
-        // Step 1: Validate Hold : Verify hold is still valid in Redis
+        // Validate Hold : Verify hold is still valid in Redis
         boolean holdValid = seatHoldService.verifyHold(request.getHoldToken(), request.getUserId(), event.getId(), request.getSeatIds());
         if (!holdValid) {
             throw new SeatNotAvailableException(
                     "Hold has expired or is invalid. Please hold the seats again before booking.");
         }
 
-        // Step 3: Validate DB State: Validate all seats are in HELD state in DB
-        List<Seat> seats = request.getSeatIds().stream()
-                .map(seatService::getSeatEntity)
-                .collect(Collectors.toList());
+        List<SeatValidationProjection> seats = seatRepository.findSeatsForValidation(request.getSeatIds(), event.getId());
 
-        for (Seat seat : seats) {
+        if (seats.size() != request.getSeatIds().size()) {
+            throw new SeatNotAvailableException("Some seats are invalid or not found");
+        }
+
+        for (SeatValidationProjection seat : seats) {
             if (seat.getStatus() != SeatStatus.HELD) {
-                throw new SeatNotAvailableException(
-                        "Seat " + seat.getId() + " must be in HELD state to create a booking. Current: " + seat.getStatus());
-            }
-            if (!seat.getEvent().getId().equals(event.getId())) {
-                throw new BadRequestException("Seat " + seat.getId() + " does not belong to event " + event.getId());
+                throw new SeatNotAvailableException("Seat " + seat.getId() + " must be in HELD state to create a booking. Current: " + seat.getStatus());
             }
         }
 
         // Calculate total (price is from pricing tier)
         BigDecimal totalAmount = seats.stream()
-                .map(s -> s.getPricingTier().getBasePrice())
+                .map(SeatValidationProjection::getPrice)
                 .reduce(BigDecimal.ZERO, BigDecimal::add);
         BigDecimal finalAmount = totalAmount;
 
@@ -148,8 +145,8 @@ public class BookingServiceImpl implements BookingService {
                 .map(seat -> BookingItem.builder()
                         .booking(booking)
                         .event(event)
-                        .seat(seat)
-                        .price(seat.getPricingTier().getBasePrice())
+                        .seat(seatRepository.getReferenceById(seat.getId()))
+                        .price(seat.getPrice())
                         .build())
                 .collect(Collectors.toList());
         booking.setItems(items);
@@ -160,8 +157,6 @@ public class BookingServiceImpl implements BookingService {
                     TAG, saved.getId(), user.getId(), event.getId());
             return toResponse(saved);
         } catch (DataIntegrityViolationException ex) {
-            // Optional: check if it's specifically constraint violation
-
             log.warn("{} Seat already booked conflict for eventId={}, seats={}",
                     TAG, event.getId(), request.getSeatIds(), ex);
 
@@ -192,15 +187,13 @@ public class BookingServiceImpl implements BookingService {
                 .map(item -> item.getSeat().getId())
                 .collect(Collectors.toList());
 
-        // Publish event
-        bookingEventProducer.sendBookingCancelled(
-                new BookingCancelledEvent(
-                        saved.getId(),
-                        seatIds,
-                        saved.getUser().getEmail(),
-                        saved.getEvent().getName()
-                )
-        );
+        // Publish Spring event — Kafka send happens AFTER_COMMIT via BookingEventBridge
+        eventPublisher.publishEvent(new BookingCancelledEvent(
+                saved.getId(),
+                seatIds,
+                saved.getUser().getEmail(),
+                saved.getEvent().getName()
+        ));
 
         log.info("{} Booking cancelled: id={}", TAG, id);
         return toResponse(saved);
@@ -222,15 +215,14 @@ public class BookingServiceImpl implements BookingService {
                 .map(item -> item.getSeat().getId())
                 .collect(Collectors.toList());
 
-        bookingEventProducer.sendBookingConfirmed(
-                new BookingConfirmedEvent(
-                        booking.getId(),
-                        seatIds,
-                        booking.getUser().getEmail(),
-                        booking.getEvent().getName(),
-                        booking.getTotalAmount()
-                )
-        );
+        // Publish Spring event — Kafka send happens AFTER_COMMIT via BookingEventBridge
+        eventPublisher.publishEvent(new BookingConfirmedEvent(
+                booking.getId(),
+                seatIds,
+                booking.getUser().getEmail(),
+                booking.getEvent().getName(),
+                booking.getTotalAmount()
+        ));
 
         log.info("{} Booking confirmed: id={}", TAG, id);
     }
@@ -249,14 +241,13 @@ public class BookingServiceImpl implements BookingService {
                 .collect(Collectors.toList());
 
 
-        bookingEventProducer.sendBookingFailed(
-                new BookingFailedEvent(
-                        booking.getId(),
-                        seatIds,
-                        booking.getUser().getEmail(),
-                        booking.getEvent().getName()
-                )
-        );
+        // Publish Spring event — Kafka send happens AFTER_COMMIT via BookingEventBridge
+        eventPublisher.publishEvent(new BookingFailedEvent(
+                booking.getId(),
+                seatIds,
+                booking.getUser().getEmail(),
+                booking.getEvent().getName()
+        ));
 
         log.info("{} Booking failed: id={}", TAG, id);
     }

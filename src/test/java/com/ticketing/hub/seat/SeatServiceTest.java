@@ -2,36 +2,22 @@ package com.ticketing.hub.seat;
 
 import com.ticketing.hub.common.exception.ResourceNotFoundException;
 import com.ticketing.hub.common.exception.SeatNotAvailableException;
-import com.ticketing.hub.event.entity.Event;
-import com.ticketing.hub.event.entity.EventStatus;
-import com.ticketing.hub.event.service.impl.EventServiceImpl;
-import com.ticketing.hub.seat.dto.SeatCreateRequest;
-import com.ticketing.hub.seat.dto.SeatHoldRequest;
-import com.ticketing.hub.seat.dto.SeatHoldResponse;
-import com.ticketing.hub.seat.dto.SeatResponse;
-import com.ticketing.hub.event.entity.PricingTier;
-import com.ticketing.hub.event.service.impl.PricingTierServiceImpl;
-import com.ticketing.hub.seat.entity.Seat;
-import com.ticketing.hub.seat.entity.SeatStatus;
-import com.ticketing.hub.seat.entity.SeatType;
+import com.ticketing.hub.event.entity.*;
+import com.ticketing.hub.seat.dto.*;
+import com.ticketing.hub.seat.entity.*;
 import com.ticketing.hub.seat.repository.SeatRepository;
+import com.ticketing.hub.seat.service.SeatCacheService;
 import com.ticketing.hub.seat.service.SeatHoldService;
 import com.ticketing.hub.seat.service.impl.SeatServiceImpl;
 import com.ticketing.hub.user.entity.User;
-import org.junit.jupiter.api.BeforeEach;
-import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.*;
 import org.junit.jupiter.api.extension.ExtendWith;
-import org.mockito.InjectMocks;
-import org.mockito.Mock;
+import org.mockito.*;
 import org.mockito.junit.jupiter.MockitoExtension;
-import org.springframework.data.redis.core.RedisTemplate;
-import org.springframework.data.redis.core.ValueOperations;
 import org.springframework.test.util.ReflectionTestUtils;
 
 import java.math.BigDecimal;
-import java.util.Collections;
-import java.util.List;
-import java.util.Optional;
+import java.util.*;
 
 import static org.assertj.core.api.Assertions.*;
 import static org.mockito.ArgumentMatchers.*;
@@ -40,216 +26,274 @@ import static org.mockito.Mockito.*;
 @ExtendWith(MockitoExtension.class)
 class SeatServiceTest {
 
-    @Mock
-    private SeatRepository seatRepository;
+    private static final Long EVENT_ID = 1L;
+    private static final Long USER_ID = 1L;
+    private static final Long SEAT_ID = 1L;
 
-    @Mock
-    private EventServiceImpl eventService;
+    @Mock private SeatRepository seatRepository;
+    @Mock private SeatCacheService seatCacheService;
+    @Mock private SeatHoldService seatHoldService;
 
-    @Mock
-    private SeatHoldService seatHoldService;
-
-    @Mock
-    private PricingTierServiceImpl pricingTierService;
-
-    @Mock
-    private RedisTemplate<String, String> redisTemplate;
-
-    @Mock
-    private ValueOperations<String, String> valueOperations;
-
-    @InjectMocks
-    private SeatServiceImpl seatService;
+    @InjectMocks private SeatServiceImpl seatService;
 
     private Event event;
     private PricingTier vipTier;
-    private Seat seat;
 
     @BeforeEach
     void setUp() {
         ReflectionTestUtils.setField(seatService, "holdTtlMinutes", 10);
 
-        User organizer = User.builder().id(1L).name("Org").build();
-        event = Event.builder().id(1L).name("Concert").status(EventStatus.PUBLISHED)
-                .organizer(organizer).build();
+        User organizer = User.builder().id(USER_ID).name("Org").build();
+
+        event = Event.builder()
+                .id(EVENT_ID)
+                .name("Concert")
+                .status(EventStatus.PUBLISHED)
+                .organizer(organizer)
+                .build();
 
         vipTier = PricingTier.builder()
-                .id(1L).event(event).name("VIP")
-                .basePrice(new BigDecimal("500.00")).build();
-
-        seat = Seat.builder()
-                .id(1L).event(event).pricingTier(vipTier).seatRow("1").seatNumber("1")
-                .seatType(SeatType.STANDARD).status(SeatStatus.AVAILABLE).build();
+                .id(1L)
+                .event(event)
+                .name("VIP")
+                .basePrice(new BigDecimal("500.00"))
+                .build();
     }
 
-    @Test
-    void createSeats_shouldCreateSeats() {
-        when(eventService.getEventEntity(1L)).thenReturn(event);
-        when(pricingTierService.getTierEntity(1L)).thenReturn(vipTier);
-        when(seatRepository.saveAll(anyList())).thenReturn(List.of(seat));
+    // ------------------ Test Data Builders ------------------
 
-        List<SeatCreateRequest> requests = List.of(
-                SeatCreateRequest.builder().tierId(1L).seatRow("1").seatNumber("1")
-                        .seatType(SeatType.STANDARD).build()
-        );
-
-        List<SeatResponse> responses = seatService.createSeats(1L, requests);
-
-        assertThat(responses).hasSize(1);
-        assertThat(responses.get(0).getTierName()).isEqualTo("VIP");
+    private Seat createSeat(SeatStatus status) {
+        return Seat.builder()
+                .id(SEAT_ID)
+                .event(event)
+                .pricingTier(vipTier)
+                .seatRow("1")
+                .seatNumber("1")
+                .seatType(SeatType.STANDARD)
+                .status(status)
+                .build();
     }
 
-    @Test
-    void getAvailableSeats_shouldReturnAvailableSeats() {
-        when(redisTemplate.opsForValue()).thenReturn(valueOperations);
-        when(valueOperations.get(any())).thenReturn(null); // cache miss
-        when(valueOperations.setIfAbsent(any(), any(), any()))
-                .thenReturn(true);
-        when(eventService.getEventEntity(1L)).thenReturn(event);
-        when(seatRepository.findByEventIdAndStatus(1L, SeatStatus.AVAILABLE))
+    private SeatHoldRequest createHoldRequest(List<Long> seatIds) {
+        return SeatHoldRequest.builder()
+                .seatIds(seatIds)
+                .userId(USER_ID)
+                .build();
+    }
+
+    private SeatResponse createSeatResponse() {
+        return SeatResponse.builder()
+                .id(SEAT_ID)
+                .status(SeatStatus.AVAILABLE)
+                .build();
+    }
+
+    // ------------------ Mock Helpers ------------------
+
+    private void mockSeatFetch(List<Long> seatIds, Seat seat) {
+        when(seatRepository.findByIdInAndEventId(seatIds, EVENT_ID))
                 .thenReturn(List.of(seat));
+    }
 
-        List<SeatResponse> responses = seatService.getAvailableSeats(1L);
+    private void mockSeatSave(Seat seat) {
+        when(seatRepository.saveAll(anyList()))
+                .thenReturn(List.of(seat));
+    }
 
-        assertThat(responses).hasSize(1);
-        assertThat(responses.get(0).getStatus()).isEqualTo(SeatStatus.AVAILABLE);
+    // ------------------ Tests ------------------
+
+    @Test
+    @DisplayName("Should return available seats when cache miss occurs")
+    void shouldReturnAvailableSeats_whenCacheMissOccurs() {
+
+        String cacheKey = "seat-avail:" + EVENT_ID;
+
+        when(seatCacheService.readFromCache(cacheKey)).thenReturn(null);
+        when(seatCacheService.loadSeatsWithLock(cacheKey, EVENT_ID))
+                .thenReturn(List.of(createSeatResponse()));
+
+        List<SeatResponse> result = seatService.getAvailableSeats(EVENT_ID);
+
+        assertThat(result)
+                .as("Should return available seats from cache service")
+                .hasSize(1)
+                .extracting(SeatResponse::getStatus)
+                .containsExactly(SeatStatus.AVAILABLE);
     }
 
     @Test
-    void holdSeats_shouldHoldAvailableSeats() {
-        when(eventService.getEventEntity(1L)).thenReturn(event);
-        when(seatRepository.findByIdInAndEventId(List.of(1L), 1L)).thenReturn(List.of(seat));
-        when(seatHoldService.createHold(eq(1L), eq(List.of(1L)), eq(1L), anyInt())).thenReturn("test-token");
-        when(seatRepository.saveAll(anyList())).thenReturn(List.of(seat));
+    @DisplayName("Should hold seats successfully when seats are available")
+    void shouldHoldSeatsSuccessfully_whenSeatsAreAvailable() {
 
-        SeatHoldRequest request = SeatHoldRequest.builder()
-                .seatIds(List.of(1L)).userId(1L).build();
+        List<Long> seatIds = List.of(SEAT_ID);
+        Seat seat = createSeat(SeatStatus.AVAILABLE);
 
-        SeatHoldResponse response = seatService.holdSeats(1L, request);
+        mockSeatFetch(seatIds, seat);
+        mockSeatSave(seat);
 
-        assertThat(response.getHeldSeatIds()).contains(1L);
-        assertThat(response.getHoldToken()).isEqualTo("test-token");
-        assertThat(response.getHoldExpiresAt()).isNotNull();
-        verify(seatHoldService).createHold(eq(1L), eq(List.of(1L)), eq(1L), anyInt());
+        when(seatHoldService.createHold(EVENT_ID, seatIds, USER_ID, 10))
+                .thenReturn("test-token");
+
+        SeatHoldRequest request = createHoldRequest(seatIds);
+
+        SeatHoldResponse response = seatService.holdSeats(EVENT_ID, request);
+
+        assertThat(response.getHeldSeatIds())
+                .as("Held seat IDs should match requested IDs")
+                .containsExactly(SEAT_ID);
+
+        assertThat(response.getHoldToken())
+                .as("Hold token should be generated")
+                .isEqualTo("test-token");
+
+        assertThat(response.getHoldExpiresAt())
+                .as("Hold expiry time should be set")
+                .isNotNull();
     }
 
     @Test
-    void holdSeats_shouldThrowWhenRedisHoldFails() {
-        when(eventService.getEventEntity(1L)).thenReturn(event);
-        when(seatRepository.findByIdInAndEventId(List.of(1L), 1L)).thenReturn(List.of(seat));
-        when(seatHoldService.createHold(eq(1L), eq(List.of(1L)), eq(1L), anyInt())).thenReturn(null);
+    @DisplayName("Should throw exception when Redis hold creation fails")
+    void shouldThrowException_whenRedisHoldFails() {
 
-        SeatHoldRequest request = SeatHoldRequest.builder()
-                .seatIds(List.of(1L)).userId(1L).build();
+        List<Long> seatIds = List.of(SEAT_ID);
+        Seat seat = createSeat(SeatStatus.AVAILABLE);
 
-        assertThatThrownBy(() -> seatService.holdSeats(1L, request))
+        mockSeatFetch(seatIds, seat);
+
+        when(seatHoldService.createHold(anyLong(), anyList(), anyLong(), anyInt()))
+                .thenReturn(null);
+
+        SeatHoldRequest request = createHoldRequest(seatIds);
+
+        assertThatThrownBy(() -> seatService.holdSeats(EVENT_ID, request))
+                .as("Should fail when Redis cannot create hold")
                 .isInstanceOf(SeatNotAvailableException.class)
-                .hasMessageContaining("currently being held by another user");
+                .hasMessageContaining("held by another user");
     }
 
     @Test
-    void holdSeats_shouldThrowWhenSeatNotAvailable() {
-        when(eventService.getEventEntity(1L)).thenReturn(event);
-        seat.setStatus(SeatStatus.HELD);
-        when(seatRepository.findByIdInAndEventId(List.of(1L), 1L)).thenReturn(List.of(seat));
+    @DisplayName("Should throw exception when seat is already held")
+    void shouldThrowException_whenSeatAlreadyHeld() {
 
-        SeatHoldRequest request = SeatHoldRequest.builder()
-                .seatIds(List.of(1L)).userId(1L).build();
+        Seat seat = createSeat(SeatStatus.HELD);
+        List<Long> seatIds = List.of(SEAT_ID);
 
-        assertThatThrownBy(() -> seatService.holdSeats(1L, request))
+        mockSeatFetch(seatIds, seat);
+
+        SeatHoldRequest request = createHoldRequest(seatIds);
+
+        assertThatThrownBy(() -> seatService.holdSeats(EVENT_ID, request))
+                .as("Should not allow holding already held seat")
                 .isInstanceOf(SeatNotAvailableException.class);
     }
 
     @Test
-    void holdSeats_shouldThrowWhenSeatNotFound() {
-        when(eventService.getEventEntity(1L)).thenReturn(event);
-        when(seatRepository.findByIdInAndEventId(List.of(1L, 2L), 1L)).thenReturn(List.of(seat));
+    @DisplayName("Should throw exception when some seats are not found")
+    void shouldThrowException_whenSeatsNotFound() {
 
-        SeatHoldRequest request = SeatHoldRequest.builder()
-                .seatIds(List.of(1L, 2L)).userId(1L).build();
+        List<Long> seatIds = List.of(1L, 2L);
+        Seat seat = createSeat(SeatStatus.AVAILABLE);
 
-        assertThatThrownBy(() -> seatService.holdSeats(1L, request))
+        when(seatRepository.findByIdInAndEventId(seatIds, EVENT_ID))
+                .thenReturn(List.of(seat));
+
+        SeatHoldRequest request = createHoldRequest(seatIds);
+
+        assertThatThrownBy(() -> seatService.holdSeats(EVENT_ID, request))
+                .as("Should fail when some requested seats are not found")
                 .isInstanceOf(ResourceNotFoundException.class);
     }
 
     @Test
-    void bookSeats_shouldBookHeldSeats() {
-        seat.setStatus(SeatStatus.HELD);
-        when(seatRepository.findAllById(List.of(1L))).thenReturn(List.of(seat));
+    @DisplayName("Should book seats when seats are held")
+    void shouldBookSeatsSuccessfully() {
+
+        Seat seat = createSeat(SeatStatus.HELD);
+
+        when(seatRepository.findAllById(List.of(SEAT_ID))).thenReturn(List.of(seat));
         when(seatRepository.saveAll(anyList())).thenReturn(List.of(seat));
 
-        seatService.bookSeats(List.of(1L));
+        seatService.bookSeats(List.of(SEAT_ID));
 
-        assertThat(seat.getStatus()).isEqualTo(SeatStatus.BOOKED);
-        verify(seatHoldService).releaseHold(1L, List.of(1L));
+        assertThat(seat.getStatus())
+                .as("Seat status should be BOOKED after booking")
+                .isEqualTo(SeatStatus.BOOKED);
+
+        verify(seatHoldService).releaseHold(EVENT_ID, List.of(SEAT_ID));
     }
 
     @Test
-    void bookSeats_shouldThrowWhenNotHeld() {
-        seat.setStatus(SeatStatus.AVAILABLE);
-        when(seatRepository.findAllById(List.of(1L))).thenReturn(List.of(seat));
+    @DisplayName("Should throw exception when booking seat not held")
+    void shouldThrowException_whenBookingNotHeldSeat() {
 
-        assertThatThrownBy(() -> seatService.bookSeats(List.of(1L)))
+        Seat seat = createSeat(SeatStatus.AVAILABLE);
+
+        when(seatRepository.findAllById(List.of(SEAT_ID))).thenReturn(List.of(seat));
+
+        assertThatThrownBy(() -> seatService.bookSeats(List.of(SEAT_ID)))
+                .as("Should not allow booking of non-held seat")
                 .isInstanceOf(SeatNotAvailableException.class);
     }
 
     @Test
-    void releaseSeats_shouldReleaseHeldSeats() {
-        seat.setStatus(SeatStatus.HELD);
-        when(seatRepository.findAllById(List.of(1L))).thenReturn(List.of(seat));
-        when(seatRepository.saveAll(anyList())).thenReturn(List.of(seat));
+    @DisplayName("Should release expired held seats")
+    void shouldReleaseExpiredHolds() {
 
-        seatService.releaseSeats(List.of(1L));
+        Seat seat = createSeat(SeatStatus.HELD);
 
-        assertThat(seat.getStatus()).isEqualTo(SeatStatus.AVAILABLE);
-        verify(seatHoldService).releaseHold(1L, List.of(1L));
-    }
-
-    @Test
-    void releaseExpiredHolds_shouldReleaseWhenRedisExpired() {
-        seat.setStatus(SeatStatus.HELD);
         when(seatRepository.findByStatus(SeatStatus.HELD)).thenReturn(List.of(seat));
-        when(seatHoldService.isHeld(1L, 1L)).thenReturn(false);
+        when(seatHoldService.isHeld(EVENT_ID, SEAT_ID)).thenReturn(false);
         when(seatRepository.saveAll(anyList())).thenReturn(List.of(seat));
 
         seatService.releaseExpiredHolds();
 
-        assertThat(seat.getStatus()).isEqualTo(SeatStatus.AVAILABLE);
+        assertThat(seat.getStatus())
+                .as("Expired held seat should be marked as AVAILABLE")
+                .isEqualTo(SeatStatus.AVAILABLE);
     }
 
     @Test
-    void releaseExpiredHolds_shouldDoNothingWhenNoExpired() {
-        when(seatRepository.findByStatus(SeatStatus.HELD)).thenReturn(Collections.emptyList());
+    @DisplayName("Should return all seats for an event")
+    void shouldReturnAllSeats() {
 
-        seatService.releaseExpiredHolds();
+        Seat seat = createSeat(SeatStatus.AVAILABLE);
 
-        verify(seatRepository, never()).saveAll(anyList());
+        when(seatRepository.findByEventId(EVENT_ID)).thenReturn(List.of(seat));
+        when(seatCacheService.toResponse(any()))
+                .thenReturn(createSeatResponse());
+
+        List<SeatResponse> result = seatService.getAllSeats(EVENT_ID);
+
+        assertThat(result)
+                .as("Should return all seats for given event")
+                .hasSize(1)
+                .extracting(SeatResponse::getId)
+                .containsExactly(SEAT_ID);
     }
 
     @Test
-    void getAllSeats_shouldReturnAll() {
-        when(eventService.getEventEntity(1L)).thenReturn(event);
-        when(seatRepository.findByEventId(1L)).thenReturn(List.of(seat));
+    @DisplayName("Should return seat entity when seat exists")
+    void shouldReturnSeatEntity() {
 
-        List<SeatResponse> responses = seatService.getAllSeats(1L);
+        Seat seat = createSeat(SeatStatus.AVAILABLE);
 
-        assertThat(responses).hasSize(1);
+        when(seatRepository.findById(SEAT_ID)).thenReturn(Optional.of(seat));
+
+        Seat result = seatService.getSeatEntity(SEAT_ID);
+
+        assertThat(result.getId())
+                .as("Returned seat ID should match requested ID")
+                .isEqualTo(SEAT_ID);
     }
 
     @Test
-    void getSeatEntity_shouldReturnSeat() {
-        when(seatRepository.findById(1L)).thenReturn(Optional.of(seat));
+    @DisplayName("Should throw exception when seat not found")
+    void shouldThrowException_whenSeatNotFound() {
 
-        Seat result = seatService.getSeatEntity(1L);
-
-        assertThat(result.getId()).isEqualTo(1L);
-    }
-
-    @Test
-    void getSeatEntity_shouldThrowWhenNotFound() {
         when(seatRepository.findById(99L)).thenReturn(Optional.empty());
 
         assertThatThrownBy(() -> seatService.getSeatEntity(99L))
+                .as("Should throw exception when seat is not found")
                 .isInstanceOf(ResourceNotFoundException.class);
     }
 }

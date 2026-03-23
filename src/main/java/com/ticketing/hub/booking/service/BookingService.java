@@ -18,4 +18,7 @@ public interface BookingService {
     void failBooking(Long id);
 
     List<BookingResponse> getUserBookings(Long userId);
+
+    // internal usage
+    com.ticketing.hub.booking.entity.Booking getBookingEntity(Long id);
 }

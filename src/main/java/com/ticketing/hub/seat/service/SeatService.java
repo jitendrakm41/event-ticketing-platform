@@ -10,8 +10,6 @@ import java.util.List;
 
 public interface SeatService {
 
-    List<SeatResponse> createSeats(Long eventId, List<SeatCreateRequest> requests);
-
     List<SeatResponse> getAvailableSeats(Long eventId);
 
     List<SeatResponse> getAllSeats(Long eventId);

@@ -75,3 +75,6 @@ springdoc:
 app:
   seat-hold:
     ttl-minutes: 10
+  jwt:
+    secret: dGlja2V0aW5nLXBsYXRmb3JtLXNlY3JldC1rZXktMjU2Yml0LW1pbmltdW0=
+    expiration-ms: 86400000

@@ -2,7 +2,7 @@ package com.ticketing.hub.payment.service.impl;
 
 import com.ticketing.hub.booking.entity.Booking;
 import com.ticketing.hub.booking.entity.BookingStatus;
-import com.ticketing.hub.booking.service.impl.BookingServiceImpl;
+import com.ticketing.hub.booking.service.BookingService;
 import com.ticketing.hub.common.event.PaymentCompletedEvent;
 import com.ticketing.hub.common.event.PaymentFailedEvent;
 import com.ticketing.hub.common.exception.BadRequestException;
@@ -11,11 +11,11 @@ import com.ticketing.hub.payment.dto.PaymentRequest;
 import com.ticketing.hub.payment.dto.PaymentResponse;
 import com.ticketing.hub.payment.entity.Payment;
 import com.ticketing.hub.payment.entity.PaymentStatus;
-import com.ticketing.hub.payment.kafka.PaymentEventProducer;
 import com.ticketing.hub.payment.repository.PaymentRepository;
 import com.ticketing.hub.payment.service.PaymentService;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -27,8 +27,8 @@ import java.util.UUID;
 public class PaymentServiceImpl implements PaymentService {
     private static final String TAG = "[PAYMENT][SERVICE]";
     private final PaymentRepository paymentRepository;
-    private final BookingServiceImpl bookingService;
-    private final PaymentEventProducer paymentEventProducer;
+    private final BookingService bookingService;
+    private final ApplicationEventPublisher eventPublisher;
 
     @Override
     @Transactional
@@ -46,7 +46,7 @@ public class PaymentServiceImpl implements PaymentService {
         Payment payment = Payment.builder()
                 .booking(booking)
                 .user(booking.getUser())
-                .amount(booking.getTotalAmount())
+                .amount(booking.getFinalAmount())
                 .paymentMethod(request.getPaymentMethod())
                 .stripePaymentId(transactionId)
                 .status(paymentSuccess ? PaymentStatus.SUCCESS : PaymentStatus.FAILED)
@@ -54,28 +54,21 @@ public class PaymentServiceImpl implements PaymentService {
 
         Payment saved = paymentRepository.save(payment);
 
-        // Publish domain event — downstream actions happen asynchronously after commit
+        // Publish Spring event — Kafka send happens AFTER_COMMIT via PaymentEventBridge
         if (paymentSuccess) {
-            PaymentCompletedEvent event = PaymentCompletedEvent.builder()
+            eventPublisher.publishEvent(PaymentCompletedEvent.builder()
                     .bookingId(bookingId)
                     .paymentId(saved.getId())
                     .transactionId(transactionId)
-                    .build();
-
-            paymentEventProducer.sendPaymentCompleted(event);
-
-            log.info("{} Payment successful: txnId={}, bookingId={} — published PaymentCompletedEvent to Kafka",
-                    TAG, transactionId, bookingId);
+                    .build());
+            log.info("{} Payment successful: txnId={}, bookingId={}", TAG, transactionId, bookingId);
         } else {
-            PaymentFailedEvent event = PaymentFailedEvent.builder()
+            eventPublisher.publishEvent(PaymentFailedEvent.builder()
                     .bookingId(bookingId)
                     .paymentId(saved.getId())
                     .transactionId(transactionId)
-                    .build();
-
-            paymentEventProducer.sendPaymentFailed(event);
-            log.warn("{} Payment failed: txnId={}, bookingId={} — published PaymentFailedEvent to kafka",
-                    TAG, transactionId, bookingId);
+                    .build());
+            log.warn("{} Payment failed: txnId={}, bookingId={}", TAG, transactionId, bookingId);
         }
 
         return toResponse(saved);

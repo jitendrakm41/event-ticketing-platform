@@ -22,15 +22,6 @@ public class SeatController {
 
     private final SeatService seatService;
 
-    /*@PostMapping
-    @Operation(summary = "Create seats for an event")
-    public ResponseEntity<ApiResponse<List<SeatResponse>>> createSeats(
-            @PathVariable Long eventId,
-            @Valid @RequestBody List<SeatCreateRequest> requests) {
-        return ResponseEntity.status(HttpStatus.CREATED)
-                .body(ApiResponse.ok("Seats created", seatService.createSeats(eventId, requests)));
-    }*/
-
     @GetMapping
     @Operation(summary = "Get available seats for an event")
     public ResponseEntity<ApiResponse<List<SeatResponse>>> getAvailableSeats(@PathVariable Long eventId) {
