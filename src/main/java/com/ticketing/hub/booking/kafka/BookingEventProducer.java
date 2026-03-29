@@ -8,6 +8,10 @@ import lombok.extern.slf4j.Slf4j;
 import org.springframework.kafka.core.KafkaTemplate;
 import org.springframework.stereotype.Service;
 
+import static com.ticketing.hub.common.costants.Constants.BOOKING_CONFIRM_TOPIC;
+import static com.ticketing.hub.common.costants.Constants.BOOKING_CANCEL_TOPIC;
+import static com.ticketing.hub.common.costants.Constants.BOOKING_FAILED_TOPIC;
+
 @Slf4j
 @Service
 @RequiredArgsConstructor
@@ -15,10 +19,6 @@ public class BookingEventProducer {
 
     private static final String TAG = "[BOOKING][EVENT][PRODUCER]";
     private final KafkaTemplate<String, Object> kafkaTemplate;
-
-    private static final String BOOKING_CONFIRM_TOPIC = "booking-confirmed-topic";
-    private static final String BOOKING_CANCEL_TOPIC = "booking-cancelled-event";
-    private static final String BOOKING_FAILED_TOPIC = "booking-failed-event";
 
     public void sendBookingConfirmed(BookingConfirmedEvent event) {
         kafkaTemplate.send(BOOKING_CONFIRM_TOPIC, event.getBookingId().toString(), event);

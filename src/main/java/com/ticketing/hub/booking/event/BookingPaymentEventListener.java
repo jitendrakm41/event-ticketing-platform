@@ -10,6 +10,10 @@ import org.springframework.kafka.annotation.RetryableTopic;
 import org.springframework.retry.annotation.Backoff;
 import org.springframework.stereotype.Component;
 
+import static com.ticketing.hub.common.costants.Constants.PAYMENT_COMPLETED_TOPIC;
+import static com.ticketing.hub.common.costants.Constants.BOOKING_SERVICE_GROUP;
+import static com.ticketing.hub.common.costants.Constants.PAYMENT_FAILED_TOPIC;
+
 /**
  * Listens for payment domain events and handles downstream actions
  * (booking state transitions, notifications) asynchronously.
@@ -20,7 +24,7 @@ import org.springframework.stereotype.Component;
 @Slf4j
 public class BookingPaymentEventListener {
 
-    private static final String TAG = "[BOOKING][EVENT][PAYMENT]";
+    private static final String TAG = "[BOOKING][EVENT-LISTENER]";
 
     private final BookingService bookingService;
 
@@ -29,7 +33,7 @@ public class BookingPaymentEventListener {
             backoff = @Backoff(delay = 2000),
             dltTopicSuffix = "-dlt"
     )
-    @KafkaListener(topics = "payment-completed-topic", groupId = "booking-group")
+    @KafkaListener(topics = PAYMENT_COMPLETED_TOPIC, groupId = BOOKING_SERVICE_GROUP)
     public void handlePaymentCompleted(PaymentCompletedEvent event) {
         log.info("{}[COMPLETED] Received → bookingId={}, txnId={}",
                 TAG,
@@ -56,7 +60,7 @@ public class BookingPaymentEventListener {
             backoff = @Backoff(delay = 2000),
             dltTopicSuffix = "-dlt"
     )
-    @KafkaListener(topics = "payment-failed-topic", groupId = "booking-group")
+    @KafkaListener(topics = PAYMENT_FAILED_TOPIC, groupId = BOOKING_SERVICE_GROUP)
     public void handlePaymentFailed(PaymentFailedEvent event) {
         log.info("{}[FAILED] Received → bookingId={}, txnId={}",
                 TAG,

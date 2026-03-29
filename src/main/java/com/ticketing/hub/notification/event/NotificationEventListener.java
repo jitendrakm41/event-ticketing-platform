@@ -12,17 +12,18 @@ import org.springframework.kafka.annotation.RetryableTopic;
 import org.springframework.retry.annotation.Backoff;
 import org.springframework.stereotype.Component;
 
+import static com.ticketing.hub.common.costants.Constants.BOOKING_CONFIRM_TOPIC;
+import static com.ticketing.hub.common.costants.Constants.BOOKING_FAILED_TOPIC;
+import static com.ticketing.hub.common.costants.Constants.BOOKING_CANCEL_TOPIC;
+import static com.ticketing.hub.common.costants.Constants.PAYMENT_COMPLETED_TOPIC;
+
 @Component
 @RequiredArgsConstructor
 @Slf4j
 public class NotificationEventListener {
 
-    private static final String TAG = "[NOTIFICATION][EVENT]";
+    private static final String TAG = "[NOTIFICATION][EVENT-LISTENER]";
     private static final String NOTIFICATION_SERVICE_GROUP = "notification-service-group";
-    private static final String PAYMENT_COMPLETED_TOPIC = "payment-completed-topic";
-    private static final String BOOKING_CONFIRM_TOPIC = "booking-confirmed-topic";
-    private static final String BOOKING_CANCEL_TOPIC = "booking-cancelled-event";
-    private static final String BOOKING_FAILED_TOPIC = "booking-failed-event";
 
     private final NotificationService notificationService;
 

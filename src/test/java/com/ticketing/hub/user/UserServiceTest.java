@@ -14,6 +14,7 @@ import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
+import org.springframework.security.crypto.password.PasswordEncoder;
 
 import java.time.LocalDateTime;
 import java.util.List;
@@ -26,8 +27,8 @@ import static org.mockito.Mockito.*;
 @ExtendWith(MockitoExtension.class)
 class UserServiceTest {
 
-    @Mock
-    private UserRepository userRepository;
+    @Mock private UserRepository userRepository;
+    @Mock private PasswordEncoder passwordEncoder;
 
     @InjectMocks
     private UserServiceImpl userService;
@@ -57,6 +58,7 @@ class UserServiceTest {
     @Test
     void register_shouldCreateUser() {
         when(userRepository.existsByEmail("john@example.com")).thenReturn(false);
+        when(passwordEncoder.encode("password123")).thenReturn("encoded-password");
         when(userRepository.save(any(User.class))).thenReturn(user);
 
         UserResponse response = userService.register(userRequest);
@@ -66,6 +68,7 @@ class UserServiceTest {
         assertThat(response.getEmail()).isEqualTo("john@example.com");
         assertThat(response.getRole()).isEqualTo(UserRole.CUSTOMER);
         verify(userRepository).save(any(User.class));
+        verify(passwordEncoder).encode("password123");
     }
 
     @Test

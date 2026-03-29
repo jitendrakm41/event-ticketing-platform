@@ -11,7 +11,6 @@ import com.ticketing.hub.payment.dto.PaymentRequest;
 import com.ticketing.hub.payment.dto.PaymentResponse;
 import com.ticketing.hub.payment.entity.Payment;
 import com.ticketing.hub.payment.entity.PaymentStatus;
-import com.ticketing.hub.payment.kafka.PaymentEventProducer;
 import com.ticketing.hub.payment.repository.PaymentRepository;
 import com.ticketing.hub.payment.service.impl.PaymentServiceImpl;
 import com.ticketing.hub.user.entity.User;
@@ -22,6 +21,7 @@ import org.mockito.ArgumentCaptor;
 import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
+import org.springframework.context.ApplicationEventPublisher;
 
 import java.math.BigDecimal;
 import java.time.LocalDateTime;
@@ -35,17 +35,11 @@ import static org.mockito.Mockito.*;
 @ExtendWith(MockitoExtension.class)
 class PaymentServiceTest {
 
-    @Mock
-    private PaymentRepository paymentRepository;
+    @Mock private PaymentRepository paymentRepository;
+    @Mock private BookingServiceImpl bookingService;
+    @Mock private ApplicationEventPublisher applicationEventPublisher;
 
-    @Mock
-    private BookingServiceImpl bookingService;
-
-    @Mock
-    private PaymentEventProducer paymentEventProducer;
-
-    @InjectMocks
-    private PaymentServiceImpl paymentService;
+    @InjectMocks private PaymentServiceImpl paymentService;
 
     private User user;
     private Booking booking;
@@ -83,7 +77,8 @@ class PaymentServiceTest {
 
         // Verify event published instead of direct call
         ArgumentCaptor<PaymentCompletedEvent> captor = ArgumentCaptor.forClass(PaymentCompletedEvent.class);
-        verify(paymentEventProducer).sendPaymentCompleted(captor.capture());
+        verify(applicationEventPublisher).publishEvent(captor.capture());
+        // verify(paymentEventProducer).sendPaymentCompleted(captor.capture());
         assertThat(captor.getValue().getBookingId()).isEqualTo(1L);
         verify(bookingService, never()).confirmBooking(anyLong());
     }

@@ -5,7 +5,9 @@ import com.ticketing.hub.booking.dto.BookingResponse;
 import com.ticketing.hub.booking.entity.Booking;
 import com.ticketing.hub.booking.entity.BookingItem;
 import com.ticketing.hub.booking.entity.BookingStatus;
-import com.ticketing.hub.booking.kafka.BookingEventProducer;
+import com.ticketing.hub.booking.event.BookingCancelledEvent;
+import com.ticketing.hub.booking.event.BookingConfirmedEvent;
+import com.ticketing.hub.booking.event.BookingFailedEvent;
 import com.ticketing.hub.booking.repository.BookingRepository;
 import com.ticketing.hub.booking.service.impl.BookingServiceImpl;
 import com.ticketing.hub.common.exception.BadRequestException;
@@ -35,6 +37,7 @@ import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.data.redis.core.RedisTemplate;
 import org.springframework.data.redis.core.ValueOperations;
 
@@ -57,7 +60,7 @@ class BookingServiceTest {
     @Mock private OfferServiceImpl offerService;
     @Mock private RedisTemplate<String, String> redisTemplate;
     @Mock private ValueOperations<String, String> valueOperations;
-    @Mock private BookingEventProducer bookingEventProducer;
+    @Mock private ApplicationEventPublisher applicationEventPublisher;
 
     @Mock private UserRepository userRepository;
     @Mock private EventRepository eventRepository;
@@ -243,7 +246,7 @@ class BookingServiceTest {
 
         assertThat(booking.getStatus()).isEqualTo(BookingStatus.CANCELLED);
 
-        verify(bookingEventProducer).sendBookingCancelled(any());
+        verify(applicationEventPublisher).publishEvent(any(BookingCancelledEvent.class));
     }
 
     @Test
@@ -265,7 +268,9 @@ class BookingServiceTest {
 
         bookingService.confirmBooking(1L);
 
-        verify(bookingEventProducer).sendBookingConfirmed(any());
+        assertThat(booking.getStatus()).isEqualTo(BookingStatus.CONFIRMED);
+        verify(bookingRepository).save(booking);
+        verify(applicationEventPublisher).publishEvent(any(BookingConfirmedEvent.class));
     }
 
     @Test
@@ -288,7 +293,7 @@ class BookingServiceTest {
         bookingService.failBooking(1L);
 
         assertThat(booking.getStatus()).isEqualTo(BookingStatus.FAILED);
-        verify(bookingEventProducer).sendBookingFailed(any());
+        verify(applicationEventPublisher).publishEvent(any(BookingFailedEvent.class));
     }
 
     @Test
